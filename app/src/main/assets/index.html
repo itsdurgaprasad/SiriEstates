@@ -37,19 +37,25 @@ input{width:100%;padding:10px;border:1px solid var(--bd);border-radius:10px;back
 .sheet h2{margin:0 0 10px;font-size:18px}
 .note{font-size:12px;color:var(--mu);margin-top:6px}
 @media print { #pdf,.note,#sh{display:none!important} body{background:white;color:black} .w{max-width:none} .f,.s{break-inside:avoid;color:black;background:white} }
+
+.nav{display:flex;gap:8px;align-items:center;margin:8px 0}.nav button{min-width:48px;min-height:48px}.nav strong{flex:1;text-align:center;font-size:20px}.pick{display:flex;gap:8px;align-items:center}.pick select{flex:1;min-width:0;padding:10px;border:1px solid var(--bd);border-radius:10px;background:var(--card);color:var(--tx);font:inherit}.clock{color:var(--mu);font-size:14px;margin-bottom:12px}.period{font-weight:600;margin-top:14px}.f{min-height:62px}.f small{display:block}.paidtime{font-size:10px!important}.printperiod{display:none}@media print{.nav,.pick,.clock{display:none}.printperiod{display:block}.f{min-height:0;padding:5px}.fl{margin:6px 0}.sum{margin:8px 0}}
 </style>
 </head>
 <body>
 <div class="w">
-  <h1>Apartment Maintenance</h1>
+  <h1>Siri Estates Maintenance</h1><div class="clock" id="clock"></div>
   <div class="row">
     <div><label>Apartment name</label><input id="nm" placeholder="e.g. Sri Sai Residency"></div>
     <div><label>Collected by</label><input id="cl" placeholder="e.g. Dad’s name"></div>
   </div>
   <div class="row" style="margin-top:8px">
-    <div><label>Month</label><input id="mo" type="month"></div>
+    
     <div><label>Monthly maintenance per flat (₹)</label><input id="df" type="number" inputmode="numeric"></div>
   </div>
+  <div class="period">Collection month</div>
+  <div class="nav"><button class="btn" id="prev" aria-label="Previous month">❮</button><strong id="period"></strong><button class="btn" id="next" aria-label="Next month">❯</button></div>
+  <div class="pick"><select id="month" aria-label="Month"></select><select id="year" aria-label="Year"></select><button class="btn" id="today">Today</button></div>
+  <div class="printperiod" id="printperiod"></div>
   <div class="sum">
     <div class="s"><b id="t1">0</b><span>Total collected</span></div>
     <div class="s"><b id="t2">0</b><span>Pending (flats)</span></div>
@@ -62,7 +68,7 @@ input{width:100%;padding:10px;border:1px solid var(--bd);border-radius:10px;back
 </div>
 
 <div id="sh"><div class="sheet">
-  <h2 id="sht"></h2>
+  <h2 id="sht"></h2><div class="note" id="paymenttime"></div>
   <label>Amount (₹)</label><input id="am" type="number" inputmode="numeric">
   
   <label style="margin-top:8px">Payment mode</label>
@@ -77,23 +83,36 @@ input{width:100%;padding:10px;border:1px solid var(--bd);border-radius:10px;back
 
 <script>
 (function(){
-var KEY="aptMaint1",S={name:"",by:"",def:1000,m:{}},cur="",open="",mode="cash";
+var KEY="aptMaint1",S={name:"",by:"",def:3500,m:{}},cur="",open="",mode="cash";
 var flats=[];for(var f=1;f<=6;f++)for(var u=1;u<=4;u++)flats.push(f+"0"+u);
 function $(i){return document.getElementById(i)}
 try{var r=localStorage.getItem(KEY);if(r)S=JSON.parse(r)}catch(e){}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){alert("Unable to save records on this device.")}}
 var d=new Date();cur=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0");
-$("mo").value=cur;S.name=S.name||"Siri Estates";S.by=S.by||"Mallesh";$("nm").value=S.name;$("cl").value=S.by;S.def=(S.def&&S.def!==1000)?S.def:3500;$("df").value=S.def;
+S.name=S.name||"Siri Estates";S.by=S.by||"Mallesh";$("nm").value=S.name;$("cl").value=S.by;S.def=Number.isFinite(+S.def)&&+S.def>0?+S.def:3500;$("df").value=S.def;
+function pad(n){return String(n).padStart(2,"0")}
+function monthKey(d){return d.getFullYear()+"-"+pad(d.getMonth()+1)}
+function localDate(d){return monthKey(d)+"-"+pad(d.getDate())}
+function stamp(d){return localDate(d)+"T"+pad(d.getHours())+":"+pad(d.getMinutes())+":"+pad(d.getSeconds())}
+function pretty(e){if(!e||!e.date)return "";var a=e.date.split("-");var day=a.length===3?a[2]+"/"+a[1]+"/"+a[0]:"";if(!e.time)return day;var t=new Date(e.time);return day+" "+t.toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit",hour12:true})}
+var months=Array.from({length:12},(_,i)=>new Date(2020,i,1).toLocaleString("en-IN",{month:"long"}));
+$("month").innerHTML=months.map((m,i)=>'<option value="'+pad(i+1)+'">'+m+'</option>').join("");
+function nav(){var y=+cur.slice(0,4),m=cur.slice(5);var years=Object.keys(S.m).map(k=>+k.slice(0,4)).filter(Number.isFinite);var now=new Date().getFullYear();var lo=Math.min(now-10,y,...years),hi=Math.max(now+1,y,...years);$("year").innerHTML=Array.from({length:hi-lo+1},(_,i)=>'<option>'+ (hi-i)+'</option>').join("");$("year").value=y;$("month").value=m;$("period").textContent=months[+m-1]+" "+y;$("printperiod").textContent="Collection month: "+$("period").textContent;}
+function move(n){var d=new Date(+cur.slice(0,4),+cur.slice(5)-1+n,1);cur=monthKey(d);render()}
+$("prev").onclick=()=>move(-1);$("next").onclick=()=>move(1);$("today").onclick=()=>{cur=monthKey(new Date());render()};
+$("month").onchange=$("year").onchange=()=>{cur=$("year").value+"-"+$("month").value;render()};
+function clock(){var d=new Date();$("clock").textContent=d.toLocaleDateString("en-IN",{day:"numeric",month:"long",year:"numeric"})+" · "+d.toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit",hour12:true})}
+clock();setInterval(clock,1000);
 function md(){return S.m[cur]||(S.m[cur]={})}
 function inr(n){return "₹"+Number(n).toLocaleString("en-IN")}
 function render(){
-  var data=md(),h="",tot=0,c=0,up=0,pend=0;
+  nav();var data=md(),h="",tot=0,c=0,up=0,pend=0;
   for(var f=1;f<=6;f++){
     h+='<div class="fl">Floor '+f+'</div><div class="g">';
     for(var u=1;u<=4;u++){
       var k=f+"0"+u,e=data[k];
       if(e&&e.paid){tot+=+e.amt;if(e.mode==="upi")up+=+e.amt;else c+=+e.amt}else pend++;
-      h+='<button class="f '+(e&&e.paid?"p":"u")+'" data-k="'+k+'"><b>'+k+'</b><small>'+(e&&e.paid?inr(e.amt)+" · "+e.mode.toUpperCase():"Pending")+'</small></button>';
+      h+='<button class="f '+(e&&e.paid?"p":"u")+'" data-k="'+k+'"><b>'+k+'</b><small>'+(e&&e.paid?inr(e.amt)+" · "+e.mode.toUpperCase():"Pending")+'</small>'+(e&&e.paid?'<small class="paidtime">'+pretty(e)+'</small>':'')+'</button>';
     }
     h+='</div>';
   }
@@ -105,7 +124,7 @@ function setMode(m){mode=m;$("mc").classList.toggle("sel",m==="cash");$("mu").cl
 $("grid").addEventListener("click",function(ev){
   var b=ev.target.closest("[data-k]");if(!b)return;
   open=b.getAttribute("data-k");var e=md()[open]||{};
-  $("sht").textContent="Flat "+open;
+  $("sht").textContent="Flat "+open+" · "+$("period").textContent;$("paymenttime").textContent=e.paid?"Recorded: "+pretty(e):"Payment date and time will be recorded automatically.";
   $("am").value=e.amt||S.def||"";setMode(e.mode||"cash");
   $("sh").classList.add("on");
 });
@@ -116,11 +135,11 @@ $("mc").onclick=function(){setMode("cash")};
 $("mu").onclick=function(){setMode("upi")};
 $("sv").onclick=function(){
   var a=parseFloat($("am").value);if(!(a>0)){$("am").focus();return}
-  md()[open]={paid:true,amt:a,mode:mode,who:"",date:new Date().toISOString().slice(0,10)};
+  var old=md()[open],now=new Date();md()[open]={paid:true,amt:a,mode:mode,who:"",date:old&&old.paid?old.date:localDate(now),time:old&&old.paid?old.time:stamp(now)};
   save();render();close();
 };
 $("un").onclick=function(){delete md()[open];save();render();close()};
-$("mo").onchange=function(){if(this.value){cur=this.value;render()}};
+
 $("nm").oninput=function(){S.name=this.value;save()};
 $("cl").oninput=function(){S.by=this.value;save()};
 $("df").oninput=function(){S.def=parseFloat(this.value)||0;save()};
